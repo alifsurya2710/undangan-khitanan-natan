@@ -6,26 +6,43 @@ import { ArrowLeft, Check, Copy, Gift, Menu, X } from "lucide-react";
 const GIFT_ACCOUNTS = [
   {
     id: "dana",
+    logoType: "dana",
     provider: "DANA",
-    number: "0812-3456-7890",
-    holder: "a.n. Trisni Melani",
+    number: "08886023423",
+    holder: "a.n. YAYAN SOPIAN",
   },
   {
-    id: "bri",
-    provider: "Bank BRI",
-    number: "1234-01-005678-50-9",
-    holder: "a.n. Yayan Sopian",
+    id: "gopay",
+    logoType: "gopay",
+    provider: "GoPay",
+    number: "08886023423",
+    holder: "a.n. YAYAN SOPIAN",
   },
   {
-    id: "bca",
-    provider: "Bank BCA",
-    number: "1234567890",
-    holder: "a.n. Yayan Sopian",
+    id: "mandiri-1",
+    logoType: "mandiri",
+    provider: "Bank Mandiri",
+    number: "1310025189996",
+    holder: "a.n. YAYAN SOPIAN",
+  },
+  {
+    id: "mandiri-2",
+    logoType: "mandiri",
+    provider: "Bank Mandiri",
+    number: "1300023032330",
+    holder: "a.n. TRISNI MELANI",
+  },
+  {
+    id: "ocbc",
+    logoType: "ocbc",
+    provider: "Bank OCBC NISP",
+    number: "060810234777",
+    holder: "a.n. YAYAN SOPIAN",
   },
 ];
 
-function ProviderLogo({ id }) {
-  if (id === "dana") {
+function ProviderLogo({ type }) {
+  if (type === "dana") {
     return (
       <div className="inline-flex items-center gap-2 rounded-lg bg-[#118EEA] px-2.5 py-1 shadow-sm">
         <svg viewBox="0 0 28 20" className="h-4 w-5 shrink-0" aria-hidden="true">
@@ -41,12 +58,26 @@ function ProviderLogo({ id }) {
     );
   }
 
-  if (id === "bri") {
+  if (type === "gopay") {
+    return (
+      <div className="inline-flex items-center gap-1.5 rounded-lg bg-[#00AED6] px-2.5 py-1 shadow-sm">
+        <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
+          <circle cx="12" cy="12" r="9.5" fill="#FFFFFF" />
+          <circle cx="12" cy="12" r="4.5" fill="#00AED6" />
+        </svg>
+        <span className="text-xs font-extrabold tracking-wide text-white">
+          gopay
+        </span>
+      </div>
+    );
+  }
+
+  if (type === "mandiri") {
     return (
       <div className="inline-flex items-center rounded-lg bg-white/95 px-2.5 py-1.5 shadow-sm">
         <img
-          src="/logo-bri.png"
-          alt="Logo Bank BRI"
+          src="/logo-mandiri.png"
+          alt="Logo Bank Mandiri"
           className="h-4 w-auto object-contain"
         />
       </div>
@@ -54,12 +85,19 @@ function ProviderLogo({ id }) {
   }
 
   return (
-    <div className="inline-flex items-center rounded-lg bg-white/95 px-2.5 py-1.5 shadow-sm">
-      <img
-        src="/logo-bca.png"
-        alt="Logo Bank BCA"
-        className="h-4 w-auto object-contain"
-      />
+    <div className="inline-flex items-center gap-1.5 rounded-lg bg-white/95 px-2.5 py-1 shadow-sm">
+      <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
+        <circle cx="12" cy="12" r="9.5" fill="#E31837" />
+        <path
+          d="M12 4.5C15.5 4.5 18.5 7 19.2 10.3L12 12V4.5ZM19.2 13.7C18.5 17 15.5 19.5 12 19.5V12L19.2 13.7ZM4.8 10.3C5.5 7 8.5 4.5 12 4.5V12L4.8 10.3Z"
+          fill="#FFFFFF"
+          opacity="0.35"
+        />
+        <circle cx="12" cy="12" r="3.2" fill="#FFFFFF" />
+      </svg>
+      <span className="text-xs font-extrabold tracking-wide text-[#E31837]">
+        OCBC NISP
+      </span>
     </div>
   );
 }
@@ -163,7 +201,7 @@ export default function SidebarMenu({ onBackToEnvelope }) {
                     className="rounded-2xl border border-[#d4a437]/35 bg-[#071733]/85 p-3.5"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <ProviderLogo id={acc.id} />
+                      <ProviderLogo type={acc.logoType} />
                       <button
                         type="button"
                         onClick={() => handleCopy(acc.id, acc.number)}

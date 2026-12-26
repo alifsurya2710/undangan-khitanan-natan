@@ -12,40 +12,83 @@ import RsvpForm from "@/components/RsvpForm";
 import GuestBookList from "@/components/GuestBookList";
 import ScrollReveal from "@/components/ScrollReveal";
 
+const YOUTUBE_VIDEO_ID = "LPxRuSRHqRQ";
+
 export default function HomePage() {
   const [isOpened, setIsOpened] = useState(false);
   const [isReturning, setIsReturning] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [localEntries, setLocalEntries] = useState([]);
-  const audioRef = useRef(null);
-
-  const getAudio = () => {
-    if (!audioRef.current) {
-      const audio = new Audio("/music.wav");
-      audio.loop = true;
-      audio.volume = 0.65;
-      audioRef.current = audio;
-    }
-    return audioRef.current;
-  };
+  const playerRef = useRef(null);
+  const shouldPlayRef = useRef(false);
 
   useEffect(() => {
+    const initPlayer = () => {
+      if (playerRef.current || !window.YT?.Player) return;
+      playerRef.current = new window.YT.Player("yt-music-player", {
+        height: "1",
+        width: "1",
+        videoId: YOUTUBE_VIDEO_ID,
+        playerVars: {
+          autoplay: 0,
+          controls: 0,
+          loop: 1,
+          playlist: YOUTUBE_VIDEO_ID,
+          playsinline: 1,
+        },
+        events: {
+          onReady: (event) => {
+            event.target.setVolume(70);
+            if (shouldPlayRef.current) {
+              event.target.playVideo();
+            }
+          },
+          onStateChange: (event) => {
+            if (event.data === window.YT?.PlayerState?.PLAYING) {
+              setIsPlaying(true);
+            } else if (
+              event.data === window.YT?.PlayerState?.PAUSED ||
+              event.data === window.YT?.PlayerState?.ENDED
+            ) {
+              setIsPlaying(false);
+            }
+          },
+        },
+      });
+    };
+
+    if (window.YT?.Player) {
+      initPlayer();
+    } else {
+      const existingScript = document.querySelector(
+        'script[src="https://www.youtube.com/iframe_api"]'
+      );
+      if (!existingScript) {
+        const tag = document.createElement("script");
+        tag.src = "https://www.youtube.com/iframe_api";
+        document.body.appendChild(tag);
+      }
+      const prevReady = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = () => {
+        if (typeof prevReady === "function") prevReady();
+        initPlayer();
+      };
+    }
+
     return () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
+      if (playerRef.current?.destroy) {
+        playerRef.current.destroy();
+        playerRef.current = null;
       }
     };
   }, []);
 
   const startMusic = () => {
-    const audio = getAudio();
-    if (!isPlaying) {
-      audio
-        .play()
-        .then(() => setIsPlaying(true))
-        .catch(() => setIsPlaying(false));
+    shouldPlayRef.current = true;
+    if (playerRef.current?.playVideo) {
+      playerRef.current.playVideo();
+      setIsPlaying(true);
     }
   };
 
@@ -58,23 +101,23 @@ export default function HomePage() {
   const handleBackToEnvelope = () => {
     setIsReturning(true);
     setIsOpened(false);
-    if (audioRef.current) {
-      audioRef.current.pause();
-      setIsPlaying(false);
+    shouldPlayRef.current = false;
+    if (playerRef.current?.pauseVideo) {
+      playerRef.current.pauseVideo();
     }
+    setIsPlaying(false);
     window.scrollTo({ top: 0, behavior: "instant" });
   };
 
   const toggleMusic = () => {
-    const audio = getAudio();
     if (isPlaying) {
-      audio.pause();
+      shouldPlayRef.current = false;
+      playerRef.current?.pauseVideo?.();
       setIsPlaying(false);
     } else {
-      audio
-        .play()
-        .then(() => setIsPlaying(true))
-        .catch(() => setIsPlaying(false));
+      shouldPlayRef.current = true;
+      playerRef.current?.playVideo?.();
+      setIsPlaying(true);
     }
   };
 
@@ -91,6 +134,11 @@ export default function HomePage() {
 
   return (
     <main className="relative min-h-screen overflow-x-hidden bg-gradient-to-b from-[#071733] via-[#0c234e] to-[#071733]">
+      <div
+        id="yt-music-player"
+        aria-hidden="true"
+        className="pointer-events-none fixed -top-10 -left-10 h-px w-px opacity-0"
+      />
       {!isOpened && (
         <Suspense
           fallback={
