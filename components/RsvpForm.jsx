@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, Send } from "lucide-react";
+import { Check, ChevronDown, Gift, ImagePlus, Send, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 const MY_RSVPS_KEY = "natan_my_rsvps";
@@ -22,6 +22,35 @@ function saveOwnedRsvp(id) {
   }
 }
 
+function compressImageToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 420;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Canvas tidak didukung."));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL("image/jpeg", 0.62));
+      };
+      img.onerror = () => reject(new Error("Gagal membaca file gambar."));
+      img.src = reader.result;
+    };
+    reader.onerror = () => reject(new Error("Gagal membaca file."));
+    reader.readAsDataURL(file);
+  });
+}
+
 const ATTENDANCE_OPTIONS = [
   { value: "Hadir", label: "Hadir", dot: "bg-emerald-400" },
   { value: "Tidak Hadir", label: "Tidak Hadir", dot: "bg-rose-400" },
@@ -31,12 +60,17 @@ export default function RsvpForm({ onSuccess }) {
   const [nama, setNama] = useState("");
   const [hadir, setHadir] = useState("Hadir");
   const [alasan, setAlasan] = useState("");
+  const [giftChoice, setGiftChoice] = useState("amplop");
+  const [proofDataUrl, setProofDataUrl] = useState("");
+  const [proofFileName, setProofFileName] = useState("");
+  const [compressing, setCompressing] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [jumlahTamu, setJumlahTamu] = useState(1);
   const [ucapan, setUcapan] = useState("");
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const dropdownRef = useRef(null);
+  const fileInputRef = useRef(null);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -60,6 +94,38 @@ export default function RsvpForm({ onSuccess }) {
     ATTENDANCE_OPTIONS.find((opt) => opt.value === hadir) ||
     ATTENDANCE_OPTIONS[0];
 
+  const handleProofChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setFeedback({
+        type: "error",
+        message: "Bukti transfer harus berupa file gambar (JPG/PNG).",
+      });
+      return;
+    }
+    setCompressing(true);
+    setFeedback(null);
+    try {
+      const compressed = await compressImageToDataUrl(file);
+      setProofDataUrl(compressed);
+      setProofFileName(file.name);
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        message: err?.message || "Gagal memproses gambar bukti transfer.",
+      });
+    } finally {
+      setCompressing(false);
+    }
+  };
+
+  const clearProof = () => {
+    setProofDataUrl("");
+    setProofFileName("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!nama.trim() || !ucapan.trim()) {
@@ -75,13 +141,28 @@ export default function RsvpForm({ onSuccess }) {
       return;
     }
 
+    if (giftChoice === "online" && !proofDataUrl) {
+      setFeedback({
+        type: "error",
+        message: "Mohon unggah bukti transfer hadiah online Anda.",
+      });
+      return;
+    }
+
     setLoading(true);
     setFeedback(null);
 
-    const formattedUcapan =
+    const baseMessage =
       hadir === "Tidak Hadir"
         ? `${ucapan.trim()}\n\nAlasan tidak hadir: ${alasan.trim()}`
         : ucapan.trim();
+
+    const giftMeta =
+      giftChoice === "online"
+        ? `\n\n[GIFT_META]:online|${proofDataUrl}`
+        : `\n\n[GIFT_META]:amplop`;
+
+    const formattedUcapan = `${baseMessage}${giftMeta}`;
 
     const payload = {
       nama: nama.trim(),
@@ -106,6 +187,8 @@ export default function RsvpForm({ onSuccess }) {
         setNama("");
         setUcapan("");
         setAlasan("");
+        setGiftChoice("amplop");
+        clearProof();
         setJumlahTamu(1);
         onSuccess?.(localItem);
         return;
@@ -129,6 +212,8 @@ export default function RsvpForm({ onSuccess }) {
       setNama("");
       setUcapan("");
       setAlasan("");
+      setGiftChoice("amplop");
+      clearProof();
       setJumlahTamu(1);
       onSuccess?.();
     } catch (err) {
@@ -280,6 +365,93 @@ export default function RsvpForm({ onSuccess }) {
             className="w-full rounded-xl border border-[#d4a437]/40 bg-[#071733]/80 px-4 py-2.5 text-sm text-[#fdfbf7] placeholder-[#fdfbf7]/40 outline-none transition focus:border-[#f3d37a] focus:ring-2 focus:ring-[#d4a437]/20"
             required
           />
+        </div>
+
+        {/* Pilihan Hadiah Online vs Amplop Asli */}
+        <div className="rounded-2xl border border-[#d4a437]/30 bg-[#071733]/65 p-4">
+          <div className="flex items-center gap-2 text-xs font-medium tracking-wider text-[#f3d37a] uppercase">
+            <Gift className="h-4 w-4 shrink-0" />
+            <span>Apakah Anda ingin memberi hadiah online?</span>
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setGiftChoice("amplop");
+                clearProof();
+              }}
+              className={`cursor-pointer rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
+                giftChoice === "amplop"
+                  ? "border-[#f3d37a] bg-[#1a4b9c]/60 text-[#f3d37a]"
+                  : "border-[#d4a437]/35 bg-[#0c234e]/60 text-[#fdfbf7]/80 hover:border-[#d4a437]/60"
+              }`}
+            >
+              Tidak (Amplop Asli)
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setGiftChoice("online")}
+              className={`cursor-pointer rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
+                giftChoice === "online"
+                  ? "border-[#f3d37a] bg-[#1a4b9c]/60 text-[#f3d37a]"
+                  : "border-[#d4a437]/35 bg-[#0c234e]/60 text-[#fdfbf7]/80 hover:border-[#d4a437]/60"
+              }`}
+            >
+              Ya (Hadiah Online)
+            </button>
+          </div>
+
+          {giftChoice === "online" && (
+            <div className="mt-3 space-y-2.5">
+              <p className="text-[11px] leading-relaxed text-[#fdfbf7]/75">
+                Silakan unggah bukti transfer (nomor rekening tersedia di menu
+                kiri atas).
+              </p>
+
+              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#d4a437]/60 bg-[#0c234e]/70 px-4 py-3 text-xs font-medium text-[#f3d37a] transition hover:bg-[#1a4b9c]/40">
+                <ImagePlus className="h-4 w-4 shrink-0" />
+                <span>
+                  {compressing
+                    ? "Memproses gambar..."
+                    : proofFileName
+                      ? `Ganti Bukti (${proofFileName})`
+                      : "Unggah Bukti Transfer"}
+                </span>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleProofChange}
+                  className="hidden"
+                />
+              </label>
+
+              {proofDataUrl && (
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-400/35 bg-emerald-950/30 p-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <img
+                      src={proofDataUrl}
+                      alt="Pratinjau bukti transfer"
+                      className="h-12 w-12 rounded-lg border border-[#d4a437]/40 object-cover"
+                    />
+                    <span className="text-xs font-medium text-emerald-200">
+                      Bukti transfer siap dikirim
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={clearProof}
+                    aria-label="Hapus bukti transfer"
+                    className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-rose-950/60 text-rose-200 hover:bg-rose-900"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {feedback && (

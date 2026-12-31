@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Download, MessageSquareHeart, Trash2 } from "lucide-react";
+import { Download, Eye, EyeOff, MessageSquareHeart, Trash2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 const MY_RSVPS_KEY = "natan_my_rsvps";
@@ -50,16 +50,42 @@ function escapeHtml(value) {
     .replace(/"/g, "&quot;");
 }
 
-function parseUcapanAndReason(rawUcapan = "") {
-  const marker = "\n\nAlasan tidak hadir:";
-  const idx = rawUcapan.indexOf(marker);
-  if (idx === -1) {
-    return { message: rawUcapan, reason: "-" };
+function parseRsvpContent(rawUcapan = "") {
+  const giftMarker = "\n\n[GIFT_META]:";
+  let body = String(rawUcapan ?? "");
+  let giftMethod = "Amplop Asli";
+  let proofUrl = "";
+
+  const giftIdx = body.indexOf(giftMarker);
+  if (giftIdx !== -1) {
+    const metaValue = body.slice(giftIdx + giftMarker.length).trim();
+    body = body.slice(0, giftIdx).trim();
+
+    if (metaValue.startsWith("online|")) {
+      giftMethod = "Hadiah Online";
+      proofUrl = metaValue.slice("online|".length).trim();
+    } else if (metaValue === "online") {
+      giftMethod = "Hadiah Online";
+    } else {
+      giftMethod = "Amplop Asli";
+    }
   }
-  return {
-    message: rawUcapan.slice(0, idx).trim(),
-    reason: rawUcapan.slice(idx + marker.length).trim() || "-",
-  };
+
+  const reasonMarker = "\n\nAlasan tidak hadir:";
+  const reasonIdx = body.indexOf(reasonMarker);
+  let message = body;
+  let reason = "-";
+  if (reasonIdx !== -1) {
+    message = body.slice(0, reasonIdx).trim();
+    reason = body.slice(reasonIdx + reasonMarker.length).trim() || "-";
+  }
+
+  const hasProof = Boolean(proofUrl);
+  const transferStatus = hasProof
+    ? "Sudah Kirim Bukti Transfer"
+    : "Tidak Mengirim Hadiah Online (Amplop Asli)";
+
+  return { message, reason, giftMethod, hasProof, proofUrl, transferStatus };
 }
 
 export default function GuestBookList({
@@ -73,6 +99,7 @@ export default function GuestBookList({
   const [deletingId, setDeletingId] = useState(null);
   const [ownedMap, setOwnedMap] = useState(() => readOwnedRsvps());
   const [now, setNow] = useState(() => Date.now());
+  const [expandedProofId, setExpandedProofId] = useState(null);
 
   useEffect(() => {
     const syncTimer = setTimeout(() => {
@@ -168,6 +195,9 @@ export default function GuestBookList({
     let hadirCount = 0;
     let totalGuests = 0;
     let tidakHadirCount = 0;
+    let onlineProofCount = 0;
+    let amplopCount = 0;
+
     for (const item of displayedEntries) {
       if (item.hadir === "Hadir") {
         hadirCount += 1;
@@ -175,8 +205,21 @@ export default function GuestBookList({
       } else {
         tidakHadirCount += 1;
       }
+
+      const { hasProof } = parseRsvpContent(item.ucapan);
+      if (hasProof) {
+        onlineProofCount += 1;
+      } else {
+        amplopCount += 1;
+      }
     }
-    return { hadirCount, totalGuests, tidakHadirCount };
+    return {
+      hadirCount,
+      totalGuests,
+      tidakHadirCount,
+      onlineProofCount,
+      amplopCount,
+    };
   }, [displayedEntries]);
 
   const handleDownloadExcel = () => {
@@ -184,7 +227,8 @@ export default function GuestBookList({
 
     const rowsHtml = displayedEntries
       .map((item, idx) => {
-        const { message, reason } = parseUcapanAndReason(item.ucapan);
+        const { message, reason, giftMethod, transferStatus } =
+          parseRsvpContent(item.ucapan);
         const timeText = item.created_at
           ? new Date(item.created_at).toLocaleString("id-ID")
           : "-";
@@ -195,6 +239,8 @@ export default function GuestBookList({
             <td>${escapeHtml(item.hadir)}</td>
             <td>${escapeHtml(item.hadir === "Hadir" ? item.jumlah_tamu || 1 : 0)}</td>
             <td>${escapeHtml(reason)}</td>
+            <td>${escapeHtml(giftMethod)}</td>
+            <td>${escapeHtml(transferStatus)}</td>
             <td>${escapeHtml(message)}</td>
             <td>${escapeHtml(timeText)}</td>
           </tr>`;
@@ -215,6 +261,8 @@ export default function GuestBookList({
                 <th>Kehadiran</th>
                 <th>Jumlah Tamu</th>
                 <th>Alasan Tidak Hadir</th>
+                <th>Metode Hadiah</th>
+                <th>Status Bukti Transfer</th>
                 <th>Ucapan &amp; Doa</th>
                 <th>Waktu Kirim</th>
               </tr>
@@ -225,7 +273,9 @@ export default function GuestBookList({
                 <td colspan="2">Total</td>
                 <td>Hadir: ${summary.hadirCount} | Tidak Hadir: ${summary.tidakHadirCount}</td>
                 <td>${summary.totalGuests} orang</td>
-                <td colspan="3"></td>
+                <td></td>
+                <td colspan="2">Kirim Bukti Online: ${summary.onlineProofCount} | Amplop Asli: ${summary.amplopCount}</td>
+                <td colspan="2"></td>
               </tr>
             </tbody>
           </table>
@@ -263,6 +313,9 @@ export default function GuestBookList({
             <span className="rounded-full border border-rose-400/35 bg-rose-950/40 px-3 py-1 text-[11px] font-medium text-rose-200">
               Tidak Hadir: {summary.tidakHadirCount}
             </span>
+            <span className="rounded-full border border-sky-400/35 bg-sky-950/40 px-3 py-1 text-[11px] font-medium text-sky-200">
+              Bukti Online: {summary.onlineProofCount} | Amplop: {summary.amplopCount}
+            </span>
             <button
               type="button"
               onClick={handleDownloadExcel}
@@ -296,15 +349,20 @@ export default function GuestBookList({
       {!loading && displayedEntries.length > 0 && (
         <div className="max-h-96 space-y-3 overflow-y-auto pr-1">
           {displayedEntries.map((item, idx) => {
+            const entryKey = item.id || `${item.nama}-${idx}`;
             const ownedCreatedAt = item.id ? ownedMap[String(item.id)] : null;
             const remainingSec = ownedCreatedAt
               ? Math.ceil((DELETE_WINDOW_MS - (now - ownedCreatedAt)) / 1000)
               : 0;
             const canDelete = remainingSec > 0;
 
+            const { message, reason, giftMethod, hasProof, proofUrl } =
+              parseRsvpContent(item.ucapan);
+            const isProofOpen = expandedProofId === entryKey;
+
             return (
               <article
-                key={item.id || `${item.nama}-${idx}`}
+                key={entryKey}
                 className="rounded-2xl border border-[#d4a437]/30 bg-[#071733]/75 p-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -312,7 +370,7 @@ export default function GuestBookList({
                     {item.nama}
                   </h4>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {canDelete && (
                       <button
                         type="button"
@@ -328,6 +386,16 @@ export default function GuestBookList({
                       </button>
                     )}
 
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                        hasProof
+                          ? "border-sky-400/40 bg-sky-950/50 text-sky-200"
+                          : "border-[#d4a437]/30 bg-[#0c234e]/60 text-[#fdfbf7]/75"
+                      }`}
+                    >
+                      {hasProof ? "Hadiah Online ✓" : giftMethod}
+                    </span>
+
                     <span className="rounded-full border border-[#d4a437]/40 bg-[#1a4b9c]/40 px-2.5 py-0.5 text-[11px] font-medium text-[#fdfbf7]">
                       {item.hadir}
                     </span>
@@ -335,8 +403,48 @@ export default function GuestBookList({
                 </div>
 
                 <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-[#fdfbf7]/85">
-                  {item.ucapan}
+                  {message}
                 </p>
+
+                {reason !== "-" && (
+                  <p className="mt-1.5 text-xs text-rose-200/80">
+                    Alasan tidak hadir: {reason}
+                  </p>
+                )}
+
+                {hasProof && (
+                  <div className="mt-2.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedProofId(isProofOpen ? null : entryKey)
+                      }
+                      className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-[#f3d37a] hover:underline"
+                    >
+                      {isProofOpen ? (
+                        <>
+                          <EyeOff className="h-3.5 w-3.5" />
+                          Tutup Bukti Transfer
+                        </>
+                      ) : (
+                        <>
+                          <Eye className="h-3.5 w-3.5" />
+                          Lihat Bukti Transfer
+                        </>
+                      )}
+                    </button>
+
+                    {isProofOpen && (
+                      <div className="mt-2 overflow-hidden rounded-xl border border-[#d4a437]/40 bg-[#0c234e]/60 p-2">
+                        <img
+                          src={proofUrl}
+                          alt={`Bukti transfer dari ${item.nama}`}
+                          className="max-h-56 w-auto rounded-lg object-contain"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
               </article>
             );
           })}

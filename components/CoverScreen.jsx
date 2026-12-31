@@ -21,7 +21,7 @@ export default function CoverScreen({
     if (stage === "spinning") {
       const openSeqTimer = setTimeout(() => {
         setStage("opening");
-      }, 500);
+      }, 1150);
       return () => clearTimeout(openSeqTimer);
     }
 
